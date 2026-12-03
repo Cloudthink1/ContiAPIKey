@@ -1,0 +1,6 @@
+/runs/
+__pycache__/
+.venv/
+/rust-card-probe/.upstream/
+/rust-card-probe/.probe-source-*/
+/rust-card-probe/target/
