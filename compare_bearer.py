@@ -4,10 +4,7 @@ import os
 from pathlib import Path
 import urllib.error
 import urllib.request
-from urllib.parse import urlsplit
-
-GOODIX = "https://aigateway.goodix.com/v1/responses"
-OPENAI = "https://api.openai.com/v1/responses"
+OPENAI = "https://api.openai.com/v1/chat/completions"
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -33,11 +30,11 @@ def send(opener, url, token, body):
         result = json.loads(raw)
     except ValueError:
         result = None
-    if (isinstance(result, dict) and result.get("object") == "response"
-            and result.get("status") == "completed"):
+    choices = result.get("choices") if isinstance(result, dict) else None
+    if isinstance(choices, list) and choices:
         print(f"HTTP {status}，模型请求完成")
     else:
-        print(f"HTTP {status}，但没有得到已完成的 Responses API 响应")
+        print(f"HTTP {status}，但没有收到模型回复")
 
 def http_hint(code):
     if 300 <= code < 400:
@@ -49,18 +46,6 @@ def http_hint(code):
         404: "请核对接口路径和模型",
         429: "请核对限流或额度",
     }.get(code, "")
-
-def goodix_url(value):
-    try:
-        parts = urlsplit(value)
-        if (parts.scheme == "https"
-                and parts.netloc.lower() == "aigateway.goodix.com"
-                and parts.path.startswith("/") and parts.path != "/"
-                and not parts.query and not parts.fragment):
-            return value
-    except ValueError:
-        pass
-    raise SystemExit("请输入 Goodix 域名下的完整 HTTPS 接口地址。")
 
 def read_access_token():
     directory = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
@@ -78,34 +63,27 @@ def validate_token(token):
     return token
 
 def main():
-    print("1. API key 模式（Goodix 网关）")
-    print("2. OpenAI 授权模式（本机 Codex 登录）")
+    print("1. OpenAI API key 模式")
+    print("2. Codex 登录令牌模式")
     mode = input("请选择 1 或 2：").strip()
-
-    if mode == "1":
-        url = goodix_url(input(f"Goodix 接口 [{GOODIX}]：").strip() or GOODIX)
-    elif mode == "2":
-        url = OPENAI
-    else:
+    if mode not in {"1", "2"}:
         raise SystemExit("请输入 1 或 2。")
 
-    model = input("模型名：").strip()
-    if not model:
-        raise SystemExit("模型名不能为空。")
-
+    default_model = "gpt-6.1-sol"
+    model = input(f"模型名 [{default_model}]：").strip() or default_model
     if mode == "1":
-        token = validate_token(getpass.getpass("Goodix API key：").strip())
+        token = validate_token(getpass.getpass("OpenAI API key：").strip())
     else:
         token = read_access_token()
 
     body = json.dumps({
         "model": model,
-        "input": "Reply with exactly: OK",
-        "stream": False,
+        "messages": [{"role": "user", "content": "Hello!"}],
     }).encode("utf-8")
 
     opener = urllib.request.build_opener(NoRedirect())
-    send(opener, url, token, body)
+    send(opener, OPENAI, token, body)
+
 
 if __name__ == "__main__":
     main()
